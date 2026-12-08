@@ -311,8 +311,16 @@ function timeAgo(str){
   if(diff<60)return'just now';if(diff<3600)return Math.floor(diff/60)+'m ago';
   if(diff<86400)return Math.floor(diff/3600)+'h ago';return Math.floor(diff/86400)+'d ago';
 }
-function safeAttr(s){return(s||'').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
-function hl(text,q){if(!q)return text;return text.replace(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'),'<mark>$1</mark>');}
+// Feed text arrives through third-party proxies, so treat it as untrusted:
+// everything that goes into innerHTML is escaped first.
+function esc(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function safeAttr(s){return esc(s);}
+function safeUrl(u){try{const p=new URL(u);return(p.protocol==='https:'||p.protocol==='http:')?p.href:'#';}catch{return'#';}}
+function hl(text,q){
+  if(!q)return esc(text);
+  const parts=String(text).split(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','gi'));
+  return parts.map((p,i)=>i%2?'<mark>'+esc(p)+'</mark>':esc(p)).join('');
+}
 
 // ── Proxy fetch ─────────────────────────────────────────────────────────────
 async function proxyFetch(feedUrl){
@@ -501,7 +509,7 @@ function renderTopics(){
     const c=col(i);const pill=document.createElement('span');
     pill.className='topic-pill';
     pill.style.cssText=`background:${d?c.dbg:c.bg};color:${d?c.dt:c.text};border-color:${d?c.dbg:c.bg}`;
-    pill.innerHTML=`<span class="topic-dot" style="background:${c.dot}"></span>${t}<span class="topic-remove">×</span>`;
+    pill.innerHTML=`<span class="topic-dot" style="background:${c.dot}"></span>${esc(t)}<span class="topic-remove">×</span>`;
     pill.querySelector('.topic-remove').addEventListener('click',e=>{
       e.stopPropagation();topics=topics.filter(x=>x!==t);saveTopics();renderTopics();
       document.getElementById('sec-'+t)?.remove();
@@ -534,7 +542,7 @@ function renderTopics(){
 function makeSkeleton(topic,i){
   const c=col(i);const div=document.createElement('div');
   div.className='topic-section';div.id='sec-'+topic;
-  div.innerHTML=`<div class="section-header"><span class="section-dot" style="background:${c.dot}"></span><span class="section-title">${topic}</span><span class="section-line"></span></div>`+
+  div.innerHTML=`<div class="section-header"><span class="section-dot" style="background:${c.dot}"></span><span class="section-title">${esc(topic)}</span><span class="section-line"></span></div>`+
     [1,2,3].map(()=>`<div class="skeleton-card"><div class="skeleton" style="height:14px;width:70%;margin-bottom:9px"></div><div class="skeleton" style="height:11px;width:90%;margin-bottom:5px"></div><div class="skeleton" style="height:11px;width:58%"></div></div>`).join('');
   return div;
 }
@@ -546,25 +554,25 @@ function renderStories(topic,i,stories,errMsg){
   let html='';
   if(!stories||!stories.length){
     html=`<div class="no-stories">No stories found — check your sources or try refreshing.</div>`;
-    if(errMsg)html+=`<div class="error-note">${errMsg}</div>`;
+    if(errMsg)html+=`<div class="error-note">${esc(errMsg)}</div>`;
   }else{
     stories.forEach(s=>{
       const ta=timeAgo(s.pubDate);
-      html+=`<a class="story-card" href="${safeAttr(s.link)}" target="_blank" rel="noopener noreferrer"
+      html+=`<a class="story-card" href="${safeAttr(safeUrl(s.link))}" target="_blank" rel="noopener noreferrer"
         data-h="${safeAttr(s.title)}" data-s="${safeAttr(s.summary)}" data-src="${safeAttr(s.source)}">
         <div class="story-top">
-          <div class="story-headline">${s.title}</div>
-          <span class="story-tag" style="background:${tagBg};color:${tagTx}">${topic}</span>
+          <div class="story-headline">${esc(s.title)}</div>
+          <span class="story-tag" style="background:${tagBg};color:${tagTx}">${esc(topic)}</span>
         </div>
-        ${s.summary?`<div class="story-summary">${s.summary}</div>`:''}
+        ${s.summary?`<div class="story-summary">${esc(s.summary)}</div>`:''}
         <div class="story-meta">
-          <span>${s.source}</span>${ta?`<span>·</span><span>${ta}</span>`:''}
+          <span>${esc(s.source)}</span>${ta?`<span>·</span><span>${ta}</span>`:''}
           <span class="story-meta-arrow">↗</span>
         </div>
       </a>`;
     });
   }
-  sec.innerHTML=`<div class="section-header"><span class="section-dot" style="background:${c.dot}"></span><span class="section-title">${topic}</span><span class="section-line"></span></div>${html}`;
+  sec.innerHTML=`<div class="section-header"><span class="section-dot" style="background:${c.dot}"></span><span class="section-title">${esc(topic)}</span><span class="section-line"></span></div>${html}`;
   if(searchQuery)applySearch();
 }
 
